@@ -1,0 +1,61 @@
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: pytest
+  labels:
+    app.kubernetes.io/version: "0.2"
+  annotations:
+    tekton.dev/categories: Testing
+    tekton.dev/pipelines.minVersion: "0.38.0"
+    tekton.dev/tags: python, test, pytest
+    tekton.dev/platforms: "linux/amd64,linux/arm64"
+    tekton.dev/displayName: pytest
+spec:
+  description: Run Python tests using pytest
+  params:
+    - name: PYTHON_VERSION
+      description: Python version to use
+      type: string
+      default: "3.11"
+    - name: REQUIREMENTS_FILE
+      description: Path to requirements file
+      type: string
+      default: "requirements.txt"
+    - name: ARGS
+      description: Additional pytest arguments
+      type: string
+      default: "-v"
+    - name: SOURCE_PATH
+      description: Path to source code
+      type: string
+      default: "."
+  workspaces:
+    - name: source
+  results:
+    - name: test-result
+      description: Test execution result
+  steps:
+    - name: install-deps
+      image: python:$(params.PYTHON_VERSION)
+      workingDir: $(workspaces.source.path)
+      script: |
+        #!/usr/bin/env bash
+        set -e
+
+        if [ -f "$(params.REQUIREMENTS_FILE)" ]; then
+          pip install -r $(params.REQUIREMENTS_FILE)
+        fi
+
+        pip install pytest pytest-cov
+
+    - name: run-tests
+      image: python:$(params.PYTHON_VERSION)
+      workingDir: $(workspaces.source.path)/$(params.SOURCE_PATH)
+      script: |
+        #!/usr/bin/env bash
+        set -e
+
+        pytest $(params.ARGS) || TEST_RESULT="failed"
+        TEST_RESULT=${TEST_RESULT:-"passed"}
+
+        echo -n "${TEST_RESULT}" > $(results.test-result.path)

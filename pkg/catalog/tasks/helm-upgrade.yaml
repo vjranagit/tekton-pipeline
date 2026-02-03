@@ -1,0 +1,57 @@
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: helm-upgrade
+  labels:
+    app.kubernetes.io/version: "0.3"
+  annotations:
+    tekton.dev/categories: Deployment
+    tekton.dev/pipelines.minVersion: "0.38.0"
+    tekton.dev/tags: helm, kubernetes, package-manager
+    tekton.dev/platforms: "linux/amd64,linux/arm64"
+    tekton.dev/displayName: helm upgrade
+spec:
+  description: Upgrade a Helm chart release
+  params:
+    - name: chart
+      description: Helm chart reference
+      type: string
+    - name: release_name
+      description: Name of the Helm release
+      type: string
+    - name: release_namespace
+      description: Namespace for the release
+      type: string
+      default: "default"
+    - name: values_file
+      description: Path to values file
+      type: string
+      default: ""
+    - name: helm_version
+      description: Helm version
+      type: string
+      default: "3.12"
+  workspaces:
+    - name: source
+      optional: true
+  steps:
+    - name: upgrade
+      image: alpine/helm:$(params.helm_version)
+      workingDir: $(workspaces.source.path)
+      script: |
+        #!/usr/bin/env sh
+        set -e
+
+        echo "Upgrading Helm release $(params.release_name)"
+
+        EXTRA_ARGS=""
+        if [ -n "$(params.values_file)" ]; then
+          EXTRA_ARGS="--values $(params.values_file)"
+        fi
+
+        helm upgrade --install \
+          --namespace $(params.release_namespace) \
+          --create-namespace \
+          ${EXTRA_ARGS} \
+          $(params.release_name) \
+          $(params.chart)

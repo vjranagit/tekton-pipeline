@@ -1,0 +1,75 @@
+apiVersion: tekton.dev/v1
+kind: Pipeline
+metadata:
+  name: build-test-deploy
+spec:
+  description: Complete CI/CD pipeline with build, test, and deployment
+  params:
+    - name: git-url
+      type: string
+      description: Git repository URL
+    - name: git-revision
+      type: string
+      default: "main"
+    - name: image-name
+      type: string
+      description: Container image name
+    - name: deployment-name
+      type: string
+      description: Kubernetes deployment name
+    - name: namespace
+      type: string
+      default: "default"
+  workspaces:
+    - name: source-code
+      description: Source code workspace
+  tasks:
+    - name: clone-repository
+      taskRef:
+        name: git-clone
+      workspaces:
+        - name: output
+          workspace: source-code
+      params:
+        - name: url
+          value: $(params.git-url)
+        - name: revision
+          value: $(params.git-revision)
+
+    - name: run-tests
+      taskRef:
+        name: pytest
+      runAfter:
+        - clone-repository
+      workspaces:
+        - name: source
+          workspace: source-code
+      params:
+        - name: ARGS
+          value: "-v --cov=."
+
+    - name: build-image
+      taskRef:
+        name: buildah
+      runAfter:
+        - run-tests
+      workspaces:
+        - name: source
+          workspace: source-code
+      params:
+        - name: IMAGE
+          value: $(params.image-name)
+
+    - name: deploy
+      taskRef:
+        name: kubectl
+      runAfter:
+        - build-image
+      params:
+        - name: SCRIPT
+          value: |
+            kubectl set image deployment/$(params.deployment-name) \
+              app=$(params.image-name) \
+              -n $(params.namespace)
+            kubectl rollout status deployment/$(params.deployment-name) \
+              -n $(params.namespace)

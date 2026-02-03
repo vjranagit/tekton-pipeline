@@ -1,0 +1,43 @@
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: kubectl
+  labels:
+    app.kubernetes.io/version: "0.2"
+  annotations:
+    tekton.dev/categories: Kubernetes
+    tekton.dev/pipelines.minVersion: "0.38.0"
+    tekton.dev/tags: kubectl, kubernetes, deploy
+    tekton.dev/platforms: "linux/amd64,linux/arm64"
+    tekton.dev/displayName: kubectl
+spec:
+  description: Execute kubectl commands
+  params:
+    - name: SCRIPT
+      description: kubectl CLI script to execute
+      type: string
+      default: "kubectl help"
+    - name: VERSION
+      description: kubectl version
+      type: string
+      default: "latest"
+  workspaces:
+    - name: manifest-dir
+      optional: true
+      description: Directory containing K8s manifests
+    - name: kubeconfig-dir
+      optional: true
+      description: Directory containing kubeconfig
+  steps:
+    - name: kubectl
+      image: bitnami/kubectl:$(params.VERSION)
+      workingDir: $(workspaces.manifest-dir.path)
+      script: |
+        #!/usr/bin/env bash
+        set -e
+
+        if [ -d "$(workspaces.kubeconfig-dir.path)" ]; then
+          export KUBECONFIG=$(workspaces.kubeconfig-dir.path)/kubeconfig
+        fi
+
+        $(params.SCRIPT)

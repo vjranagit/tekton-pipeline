@@ -1,0 +1,42 @@
+apiVersion: tekton.dev/v1
+kind: Task
+metadata:
+  name: send-slack
+  labels:
+    app.kubernetes.io/version: "0.1"
+  annotations:
+    tekton.dev/categories: Notification
+    tekton.dev/pipelines.minVersion: "0.38.0"
+    tekton.dev/tags: slack, notification, webhook
+    tekton.dev/platforms: "linux/amd64,linux/arm64"
+    tekton.dev/displayName: send slack message
+spec:
+  description: Send notification to Slack webhook
+  params:
+    - name: webhook-url
+      description: Slack webhook URL
+      type: string
+    - name: message
+      description: Message to send
+      type: string
+    - name: channel
+      description: Slack channel (optional)
+      type: string
+      default: ""
+  steps:
+    - name: send
+      image: curlimages/curl:latest
+      script: |
+        #!/usr/bin/env sh
+        set -e
+
+        PAYLOAD="{\"text\": \"$(params.message)\"}"
+
+        if [ -n "$(params.channel)" ]; then
+          PAYLOAD="{\"text\": \"$(params.message)\", \"channel\": \"$(params.channel)\"}"
+        fi
+
+        curl -X POST \
+          -H 'Content-type: application/json' \
+          --data "$PAYLOAD" \
+          $(params.webhook-url)
